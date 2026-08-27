@@ -93,8 +93,8 @@ export const experience = [
     period: "June – Aug 2026",
     bullets: [
       "Automated quarterly network device inventory reconciliation by building an LLM agent and MCP integration, cutting the process from hundreds of hours to 5 minutes and reducing token costs 30–40%.",
-      "Engineered a FastAPI pipeline across 14 device platforms to auto-generate and upload CMDB templates, improving data consistency for ~5,000 network devices.",
-      "Applied the agent to generate structured discrepancy reports across 14 platforms, cutting total reporting time from hundreds of hours to 2–3 hours.",
+      "Engineered a FastAPI pipeline across 7 device platforms to auto-generate and upload CMDB templates, improving data consistency for ~5,000 network devices.",
+      "Applied the agent to generate structured discrepancy reports across 7 platforms, cutting total reporting time from hundreds of hours to 2–3 hours.",
     ],
   },
   {
