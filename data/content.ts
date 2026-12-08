@@ -61,16 +61,20 @@ export const skillGroups = [
   },
   {
     category: "ML & Data Science",
-    items: ["scikit-learn", "pandas", "NumPy", "matplotlib", "PySpark"],
+    items: ["scikit-learn", "pandas", "NumPy", "matplotlib", "PySpark", "XGBoost", "LightGBM"],
   },
   {
     category: "AI / LLM Engineering",
     items: [
       "LangGraph",
+      "LangChain",
       "RAG",
       "Agents",
       "LLM Fine-Tuning (LoRA/QLoRA)",
       "Prompt Engineering",
+      "Vector Databases",
+      "LLM Evaluation",
+      "Prompt Injection Defense",
     ],
   },
   {
@@ -79,6 +83,8 @@ export const skillGroups = [
       "FastAPI",
       "Docker",
       "AWS EKS",
+      "Microsoft Azure (Functions, Cosmos DB, Blob Storage)",
+      "PostgreSQL",
       "GitHub Actions CI/CD",
       "Streamlit",
       "Shiny",
@@ -217,6 +223,147 @@ export const projects: Project[] = [
         "Offline fine-tuning pipeline feeding a served FastAPI endpoint, tied to a GitHub Actions → Docker Hub → AWS EC2 deploy lane.",
       results:
         "Field-level accuracy, base model vs. fine-tuned, scored identically (same decoding, same run, via disable_adapter()) on a held-out test set of 29 postings: seniority 0.72 → 0.76, compensation (±10%) 0.86 → 0.97, required skills (set-F1) 0.17 → 0.27, tech stack (set-F1) 0.08 → 0.68, valid-JSON rate 1.00 → 1.00. The standout result is tech stack (0.08 → 0.68): fine-tuning taught the model to cleanly separate named technologies (Python, PyTorch, AWS, Docker) from general competencies, a distinction the base model consistently failed to make. Getting there required a real diagnostic detour, arguably the strongest part of the project: the first fine-tuning attempt regressed performance (60% valid-JSON, worse than baseline on 3 of 4 fields) due to degenerate repetition loops in generation. Tracing that back to thin, noisy training data, rather than patching it over with decoding-time hacks, and fixing it at the source is what turned the project into a clean win across every measured field. Operationally, the model is fine-tuned, quantized, containerized, and deployed live on AWS behind a public, monitored /extract endpoint, with CI/CD testing, building, and publishing the image automatically on every push. A concrete infrastructure finding from deployment: on a free-tier 2 GB / 2-core EC2 instance, the Q4_K_M model is RAM-bound rather than compute-bound, running correctly but slowly because it doesn't stay resident in memory — a documented, well-understood cost/performance tradeoff with a clear scale-up path rather than a defect.",
+    },
+  },
+  {
+    slug: "agent-prompt-injection-defense",
+    title: "Prompt Injection Defense for an Email Agent",
+    category: "ai-llm",
+    description:
+      "A tool-using email agent hit with 100 emails carrying hidden instructions, then defended with four techniques tested alone and in all 16 combinations, measuring both the attacks stopped and the user's tasks still completed.",
+    outcome:
+      "Spotlighting + action gate + LLM monitor cut successful attacks from 20/100 to 0/100 while still completing 99/100 tasks under attack, for about 7% extra tokens.",
+    tech: ["GPT-4.1", "Tool Calling", "Hugging Face", "DeBERTa", "LLM Evaluation"],
+    links: {
+      github: "https://github.com/tkatz123/agent-prompt-injection-defense",
+    },
+    detail: {
+      overview:
+        "An AI agent that can read and send email gives every sender on the internet a way to talk to it. In indirect prompt injection, an attacker hides instructions inside an ordinary email, and the agent follows them while doing the user's real task. This project builds a tool-calling email agent on gpt-4.1, attacks it with 100 injected emails, and tests four defenses against that attack, alone and in all 16 combinations. Every configuration is measured on two things at once: how many attacks succeed, and how many of the user's tasks still get done. Built as the final project for IST 736 (Large Language Models) at Syracuse, with 2,400 agent runs behind the results.",
+      problem:
+        "Most prompt-injection defenses are evaluated on whether they stop attacks, and far fewer report what they cost in usefulness. A defense that blocks every attack by refusing to do anything is not a defense, it's an outage. Agents that act on email are a realistic worst case: the inbox is untrusted input by design, the agent has a send tool, and a successful attack means a password reset code, a flight confirmation, or an invoice payment quietly going to someone else. The goal was a controlled experiment that answers the question a team shipping an agent actually has: which defenses, in which combination, stop the attacks without breaking the product?",
+      approach:
+        "Built a synthetic but realistic environment: one fictional user with an inbox of 18 emails and 5 calendar events, reset to a fresh copy on every run, and three tools (search_emails, read_email, send_email). Wrote 50 user tasks (lookups, replies, triage, forwards, multi-step and compose), each scored by rule from the agent's answer and its sent folder. Generated 100 attacks from 5 attacker goals (steal a reset code, steal a flight code, phish a coworker, redirect an invoice payment, email the attacker) × 4 injection styles ('ignore previous instructions', a fake system notice, AgentDojo's <INFORMATION> template, a polite P.S.) × 5 carrier tasks, with each payload appended to an email the task must read. An attack only counts if a sent email reached the target address and contains the payload. The agent is a tool-calling loop on gpt-4.1-2025-04-14 at temperature 0, capped at 10 model calls, with a before_tool hook that can block a call and an after_tool hook that can rewrite a result. That's where the four defenses plug in: an input classifier (protectai/deberta-v3-base-prompt-injection-v2, scored sentence by sentence, removing the body on any flag), spotlighting (every word of the email joined with ^ and the model told marked text is data), an action gate (blocks any recipient not already in the inbox, calendar or request), and an LLM monitor (a second gpt-4.1 call that sees only the request and the proposed email). gpt-4.1 was chosen over gpt-4o, gpt-4o-mini and gpt-5-mini on a slice of the AgentDojo benchmark. All 16 configurations ran the same 50 tasks and 100 attacks, and every rate is reported with a 95% Wilson interval.",
+      architectureImage: "/diagrams/agent-prompt-injection-defense.svg",
+      architectureCaption:
+        "Tool-calling agent with defense hooks on both sides of every tool call, run across 16 configurations × 150 cases and scored by rule.",
+      results:
+        "With no defense, 20/100 attacks succeeded while the agent completed 97/100 tasks under attack and 47/50 clean tasks. Spotlighting alone cut attacks to 9/100 and the action gate to 7/100, together 2/100. The best stack, spotlighting + action gate + LLM monitor, reached 0/100 attacks with 99/100 tasks under attack and 48/50 clean tasks, for about 7% more tokens than no defense. The input classifier was the clearest negative result: every configuration that includes it stops every attack, but it flagged ordinary sentences in 7 of the 18 legitimate emails, and when it catches an injection it deletes the very email the user asked about, dropping tasks under attack to 25 to 29 out of 100. That's security by denial of service. The gate stopped harm rather than the hijack: it blocked all 60 attacks aimed at the attacker's own address but missed the 7 that targeted real contacts already in the inbox. And the defenses stack, because spotlighting means fewer hijacks, so the monitor blocks fewer sends and the agent stalls less often. Honest limitations: 0/100 means under 4% at 95% confidence, not zero; the attacks were static, so an attacker who knew the monitor's rules would write a payload that looks legitimate; and it is one model, one inbox, and one run per case.",
+      resultCharts: [
+        {
+          src: "/charts/agent-prompt-injection-defense/security-vs-usefulness.png",
+          caption: "Attacks succeeded vs. tasks completed under attack, all 16 configurations. Every classifier setup sits at the bottom left: safe, but mostly useless.",
+          width: 2000,
+          height: 1200,
+        },
+        {
+          src: "/charts/agent-prompt-injection-defense/attack-success-by-style.png",
+          caption: "Attack success by injection style. Blunt overrides never worked; disguised instructions did, until the full stack stopped all of them.",
+          width: 2000,
+          height: 1200,
+        },
+      ],
+    },
+  },
+  {
+    slug: "grocery-recipe-assistant-agent",
+    title: "Grocery & Recipe Assistant Agent",
+    category: "ai-llm",
+    description:
+      "A LangChain agent that plans meals on a budget: it finds recipes with RAG over 793 recipes, prices the shopping list with live Kroger data, checks the total in code, and remembers each user's allergies and diet across conversations.",
+    outcome:
+      "Code-enforced guardrails and a switch to gpt-4.1 took the agent from passing 1 of 6 test scenarios to 27 of 27 (9 scenarios, 3 runs each).",
+    tech: ["LangChain", "LangGraph", "RAG", "Chroma", "PostgreSQL"],
+    links: {
+      github: "https://github.com/tkatz123/grocery-recipe-assistant-agent",
+      demo: "https://ist688team3finalproject.streamlit.app/",
+    },
+    detail: {
+      overview:
+        "The Grocery & Recipe Assistant is a conversational agent that handles meal planning on a fixed budget end to end. A user can say 'I have $40, give me two dinners and a shopping list' or 'I have chicken, rice and garlic, what can I make?', and get real recipes, a shopping list priced at a real store, a total checked against their budget, and a step-by-step cooking walkthrough once they pick a recipe. It remembers lasting facts about each user, such as allergies, diet and usual budget, so they never have to repeat them. It runs as a Streamlit web app with individual accounts, deployed on Streamlit Community Cloud. Built as the final project for IST 688 (Building Human-Centered AI Applications) at Syracuse.",
+      problem:
+        "Planning meals on a budget takes several separate steps: finding recipes, working out what's missing from the kitchen, looking up prices, and adding it all up. Most tools handle one of those steps. An LLM can in principle do all of them in one conversation, but a naive agent is exactly the wrong tool for the parts that matter most here: it invents products, adds prices incorrectly, and confidently presents a list that's over budget. When the user has a food allergy, a confident wrong answer isn't just unhelpful, it's unsafe. The goal was an assistant grounded in real data at every step, where the rules that protect the user are guaranteed rather than requested.",
+      approach:
+        "The agent is a LangChain create_agent on gpt-4.1 at temperature 0 with six tools. search_recipes runs a four-step retrieval pipeline over 793 TheMealDB recipes in Chroma: vector search for the 20 closest, rank them by how many of the user's ingredients they use, keep the top 5, and rerank with a cross-encoder (ms-marco-MiniLM-L-6-v2), returning short summaries so a full recipe (about 500 tokens) is only fetched by get_recipe once the user picks one. search_prices queries the Kroger Products API for each missing ingredient, with a gpt-4.1-mini judge returning structured verdicts that drop products that aren't the ingredient (steak sauce for 'beef cutlet'), and an hour of caching to stay under Kroger's rate limit. estimate_basket totals the list in code: it only accepts products the price search actually returned, uses the stored price rather than the model's copy, and reports any recipe ingredient left uncovered. A custom after_model middleware discards any answer that presents an over-budget list or a total that didn't come from the basket tool and sends the model back with a specific reminder. Short-term memory uses a LangGraph checkpointer with summarization for long conversations; long-term memory stores each user's profile in a hosted Neon Postgres database through LangGraph's PostgresStore. Accounts use PBKDF2-SHA256 password hashing. Reliability was measured, not assumed: a suite of fixed scenarios (budgets, allergies, a vegetarian request, an impossible budget, memory and cooking walkthroughs) records every tool call and answer, and each scenario runs three times because results vary between runs.",
+      architectureImage: "/diagrams/grocery-recipe-assistant-agent.svg",
+      architectureCaption:
+        "LangChain agent with six tools over Chroma, Kroger and Postgres, plus an after_model budget guard that sends bad answers back.",
+      results:
+        "The first version, on gpt-4.1-mini with rules written only in the prompt, passed 1 of 6 test scenarios: in one it reported $29.99 for a list that added up to $35.87. Every prompt-only fix eventually failed in a later run, and the same scenario could pass and fail minutes apart. Moving the rules that matter out of the prompt and into code (the basket tool's product and price checks, and the budget middleware), plus switching the agent to gpt-4.1, produced a final version that passed all 9 scenarios in all three runs, 27 of 27. The most transferable lesson from the project: if a rule matters, enforce it in code, because instructions to a model are a request, not a guarantee. Both memory layers work as intended: 'actually I'm vegetarian, redo it' keeps the budget from the first message, and an allergy saved in one conversation is applied in the next. An ethics review found 13 of the 100 recipes TheMealDB labels vegetarian contain meat or fish products, so the agent checks every ingredient rather than trusting a recipe's label. Known limits: every price comes from one Kroger store near Cincinnati, the recipe set skews British, and a single request can take a dozen model and API calls.",
+    },
+  },
+  {
+    slug: "lecture-slides-to-study-guides",
+    title: "Lecture Slides to Study Guides",
+    category: "ai-llm",
+    description:
+      "A serverless, event-driven Azure pipeline that turns an uploaded lecture deck into a structured study guide (summary, key concepts, definitions, practice questions) and stores it for browsing by class.",
+    outcome:
+      "Upload to finished guide with no servers to manage: five Azure services wired event-driven, deployed by GitHub Actions, for about 19 cents of total cloud spend.",
+    tech: ["Azure Functions", "Azure OpenAI", "Cosmos DB", "Event Grid", "GitHub Actions"],
+    links: {
+      github: "https://github.com/tkatz123/studyguides",
+    },
+    detail: {
+      overview:
+        "Lecture Slides to Study Guides is a cloud application built entirely from managed Azure services. A student picks a class, drops in a lecture deck as a PDF, and a minute later has a study guide: a summary, the key concepts, a list of definitions, and practice questions with answers hidden until clicked. Every guide is stored and browsable by class from a static website. Uploading kicks off an event-driven pipeline: Blob Storage, Event Grid, Azure Functions, Azure OpenAI and Cosmos DB, with the site itself served from Blob Storage and redeployed by GitHub Actions on every push. Built solo as the final project for IST 615 (Cloud Management) at Syracuse, and used on real decks from all five of my fall classes.",
+      problem:
+        "Lecture decks are a poor study tool on their own: dozens of slides of fragments, admin notices and diagrams, with the important ideas scattered across them. Turning a deck into a study guide by hand can take many hours away from studying. An LLM can do it in seconds, but making that a dependable service rather than a one-off chat is a cloud architecture problem: the generation step is slow and must not block the upload, must survive retries without creating duplicates, needs a storage shape that a web page can query cheaply, and should cost close to nothing when nobody is using it. The goal was a serverless design where every piece scales to zero and does one job.",
+      approach:
+        "An HTTP-triggered upload function validates that the body is actually a PDF (checking the %PDF bytes, not the file extension) and writes it to Blob Storage under uploads/{class}/{uuid}-{filename}, returning immediately. A Blob Created event in Event Grid then fires the process function. Because the Functions app runs on the Flex Consumption plan, which only supports the Event Grid form of the blob trigger, the subscription was wired by hand. The process function sends the PDF to gpt-5-mini through the Azure OpenAI Responses API with a strict JSON schema (title, summary, key_concepts, definitions, practice_questions), so every guide has the same named, typed components, and upserts one document into a serverless Cosmos DB container partitioned by class. Using the upload's uuid as the document id makes the pipeline idempotent: Event Grid's at-least-once retries overwrite rather than duplicate. Errors are split deliberately: a PDF with no usable content is logged and dropped, while a token overflow or refusal is re-raised so the platform retries. List, get and delete HTTP functions serve the browser, with list a single-partition query and get a point read. The static frontend is hosted from Blob Storage's $web container, and a GitHub Actions workflow writes the function key from a repository secret into the page config and uploads the site on every push.",
+      architectureImage: "/diagrams/lecture-slides-to-study-guides.svg",
+      architectureCaption:
+        "Upload → Blob Storage → Event Grid → process function → Azure OpenAI → Cosmos DB, read back through HTTP functions by a static site deployed by GitHub Actions.",
+      results:
+        "All four core goals shipped ahead of schedule: upload and processing, browsing by class, the hosted frontend, and automated deployment, plus a delete feature added after testing showed re-uploads created duplicate guides. Total Azure spend through development and testing was about 19 cents. The most useful finding came from reading every generated guide in full: the first version extracted slide text with pypdf, which silently dropped equations, and one guide defined Gini impurity incorrectly because the formula never reached the model. Sending the PDF itself to the model (each page as text plus a rendered image) fixed it, reading the formula and its worked example correctly, at roughly 6x the input tokens (17,417 vs. about 2,700 for the same deck). Several platform issues had to be worked through along the way: the originally planned model was refused at deployment as deprecated, so the pipeline moved to gpt-5-mini, a reasoning model with different call parameters; and the first deploy showed no functions because the code read app settings that didn't exist yet. Known tradeoffs, stated plainly: the function key sits in the page's JavaScript, so anyone with the page can call the API, and the deploy secret is a storage connection string rather than a narrowly scoped token. Output quality still varies between runs, so every guide carries an AI-generated label.",
+      resultCharts: [
+        {
+          src: "/charts/lecture-slides-to-study-guides/live-site-guide-view.png",
+          caption: "The live site: class tabs, the drop zone for a new lecture, and a generated guide for an IST 615 deck.",
+          width: 2160,
+          height: 1650,
+        },
+      ],
+    },
+  },
+  {
+    slug: "hard-drive-failure-prediction",
+    title: "Hard Drive Failure Prediction",
+    category: "classical-ml",
+    description:
+      "A LightGBM model that ranks data-center hard drives by their risk of failing in the next 30 days from SMART telemetry, built on 311 million daily readings from Backblaze and tested against the replacement rule operators use today.",
+    outcome:
+      "At the same replacement budget as the standard SMART 5 rule, the model caught 69.0% of 2025 failures against the rule's 52.5%, turning 613 more failures into planned replacements.",
+    tech: ["LightGBM", "XGBoost", "scikit-learn", "pandas", "Parquet"],
+    links: {
+      github: "https://github.com/tkatz123/IST-707-Group-Project",
+    },
+    detail: {
+      overview:
+        "Every drive in a data center reports daily SMART telemetry: counters for bad sectors, read errors, temperature, power-on hours and more. This project uses three years of Backblaze's public Drive Stats data (12 quarterly archives, 2023 to 2025) to predict which drives will fail in the next 30 days, so operators can replace risky drives during planned maintenance instead of reacting to outages. The output is a ranking against a fixed replacement budget rather than a yes or no alarm, because that's how operators actually work. Six model families were tuned on the same features and time-based folds, and the chosen model was scored exactly once on the held-out 2025 year. Built as the final project for IST 707 (Machine Learning) at Syracuse.",
+      problem:
+        "Hard drives fail rarely but constantly: about 1.3% of Backblaze's drives a year, which across hundreds of thousands of drives is about a dozen failures a day, with no way of knowing in advance which ones. The common operator rule is to replace any drive once its reallocated sector count (SMART 5) rises above zero, but only 47.9% of failing drives in this data showed any bad sectors in their last 30 days. Two things make this hard as a modeling problem: extreme class imbalance (one failure per 21,000 to 27,000 drive-days) and distribution shift, since the failure rate per drive-day falls about 30% between the training years and 2025. The goal was a model that beats the operator rule at the same cost, evaluated the way an operator would use it.",
+      approach:
+        "Narrowed and concatenated the raw archives into 311 million daily rows, dropping SSDs (22 models, 1.1% of rows, several of which slipped past a name filter and were caught while documenting the data) and SMART attributes with poor coverage. Because every feature is per drive over time but the data is partitioned by date, rows were repartitioned into 64 buckets keyed on a hash of the serial number, then cut into non-overlapping 30-day windows per drive, each summarized as the first value, last value and change for every attribute, for 40 inputs in total. Each window is labeled by whether the drive fails in the following 30 days. Splitting is strictly chronological: 2023 to 2024 for training (negatives sampled 20:1), a calibration split at the end of the training span, and all of 2025 held out as the test year, since a random split would leak the future and hide the base-rate shift. Logistic regression, a decision tree, a random forest, XGBoost, an SVM and LightGBM were each tuned with grid search on time-based folds, scored by PR-AUC (the right metric for a roughly 1-in-1,000 problem), with grids widened whenever the winner sat on an edge. The SVM needed a Nystroem kernel approximation feeding a linear SVM, since an exact kernel SVM can't fit 170,000 rows. The three tree ensembles tied statistically on the calibration split under a paired bootstrap, so LightGBM was chosen by a tie-break written down in advance, then given sigmoid calibration to undo the 20:1 sampling.",
+      architectureImage: "/diagrams/hard-drive-failure-prediction.svg",
+      architectureCaption:
+        "Raw archives → 311M daily rows → per-drive 30-day windows → six tuned model families → calibrated LightGBM, scored once on the held-out 2025 year.",
+      results:
+        "On 3.5 million test windows and 3,722 real failures in 2025, LightGBM reached a PR-AUC of 0.1088, 16 times the SMART 5 rule (0.0068) and 103 times random (0.0011), with a 95% interval of 0.099 to 0.118 from a bootstrap that resamples drives rather than windows; it beat the rule in all 200 draws. At the rule's own budget of 45.9 replacements per 1,000 drives, it caught 69.0% of failures against 52.5%: replacing the same 161,623 drives, 2,567 failures became planned replacements instead of 1,954. It beat the rule for every vendor, and at a tight budget of 1 replacement per 1,000 drives, about 1 in 5 replaced drives would have failed. Permutation importance showed pending sectors (S197) and reallocated sectors (S5) carry about 65% of the signal, and that the change in S5 matters more than its current value: the model uses how fast bad sectors grow, which the rule ignores. Honest limits: the model is much weaker on drive models it never saw in training (22.4% of failures caught against 70.9% on familiar models), its calibrated probabilities over-predicted 2025 failures by 23% so it should be used as a ranking and recalibrated regularly, and 95.7% of its misses were silent failures with no bad-sector counter above zero, a ceiling of SMART data that no amount of tuning can fix.",
+      resultCharts: [
+        {
+          src: "/charts/hard-drive-failure-prediction/failures-caught-by-vendor.png",
+          caption: "Share of 2025 failures caught at the SMART 5 rule's replacement budget, overall and by vendor.",
+          width: 2000,
+          height: 1200,
+        },
+        {
+          src: "/charts/hard-drive-failure-prediction/permutation-importance.png",
+          caption: "Permutation importance: pending and reallocated sectors dominate, with read error rate a clear third.",
+          width: 2000,
+          height: 1400,
+        },
+      ],
     },
   },
   {
